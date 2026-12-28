@@ -1,0 +1,116 @@
+# Start everything:       docker compose up --build
+# Run the failure demo:   docker compose run --rm demo
+# Run the tests:          docker compose run --rm tests
+name: day09-webhooks
+
+x-backend: &backend
+  build: { context: ., target: backend }
+  image: day09-backend
+  init: true
+
+x-healthcheck: &healthcheck
+  interval: 3s
+  timeout: 3s
+  retries: 20
+
+x-database: &database
+  PGHOST: db
+  PGUSER: postgres
+  PGPASSWORD_FILE: /secrets/db_password
+
+services:
+  # Runs once: creates the random webhook secret and the database password
+  setup:
+    <<: *backend
+    command: node scripts/setup-secrets.ts
+    user: root # the new volume belongs to root
+    volumes: ["secrets:/secrets"]
+
+  db:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_PASSWORD_FILE: /secrets/db_password
+    volumes:
+      - secrets:/secrets:ro
+      - database:/var/lib/postgresql
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    depends_on:
+      setup: { condition: service_completed_successfully }
+    healthcheck:
+      <<: *healthcheck
+      # over TCP: during the first setup the server listens only on a local socket
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+
+  provider:
+    <<: *backend
+    command: node services/provider/src/index.ts
+    environment:
+      <<: *database
+      PGDATABASE: provider
+      WEBHOOK_SECRET_FILE: /secrets/webhook_secret
+      WEBHOOK_URL: http://shop:4003/webhooks/payments
+      PAYMENT_DELAY_MS: ${PAYMENT_DELAY_MS:-2000}
+      RETRY_BASE_MS: ${RETRY_BASE_MS:-2000}
+      RETRY_CAP_MS: ${RETRY_CAP_MS:-16000}
+      MAX_ATTEMPTS: ${MAX_ATTEMPTS:-5}
+      DELIVERY_TIMEOUT_MS: ${DELIVERY_TIMEOUT_MS:-3000}
+    volumes: ["secrets:/secrets:ro"]
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4001/health"]
+
+  shop:
+    <<: *backend
+    command: node services/shop/src/index.ts
+    environment:
+      <<: *database
+      PGDATABASE: shop
+      WEBHOOK_SECRET_FILE: /secrets/webhook_secret
+      PROVIDER_URL: http://provider:4001
+      SLOW_REPLY_MS: ${SLOW_REPLY_MS:-5000}
+    volumes: ["secrets:/secrets:ro"]
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4002/health"]
+
+  dashboard:
+    build: { context: ., target: dashboard }
+    image: day09-dashboard
+    # only reachable from this computer, not from the network
+    ports: ["127.0.0.1:${DASHBOARD_PORT:-3009}:80"]
+    depends_on:
+      provider: { condition: service_healthy }
+      shop: { condition: service_healthy }
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
+
+  # --- only started by hand, with "docker compose run --rm <name>" ---
+  demo:
+    <<: *backend
+    profiles: [tools]
+    command: node scripts/failure-demo.ts
+    environment:
+      PROVIDER_API: http://provider:4001
+      SHOP_API: http://shop:4002
+    depends_on:
+      provider: { condition: service_healthy }
+      shop: { condition: service_healthy }
+
+  tests:
+    <<: *backend
+    profiles: [tools]
+    command: npm test
+    environment:
+      <<: *database
+    volumes: ["secrets:/secrets:ro"]
+    depends_on:
+      db: { condition: service_healthy }
+
+volumes:
+  secrets:
+  database:
