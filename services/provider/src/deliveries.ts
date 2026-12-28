@@ -102,13 +102,14 @@ export async function replayDelivery(db: pg.Pool, id: string): Promise<boolean> 
   return rowCount === 1;
 }
 
-// Newest first, each one with its attempts. This is the data behind the timeline.
+// The newest 50 plus all dead ones, each with its attempts. This is the data behind the timeline.
 export async function listDeliveries(db: pg.Pool): Promise<unknown[]> {
   const { rows } = await db.query(
     `SELECT d.id, d.event_id, e.type, e.order_id, d.kind, d.status, d.next_attempt_at, d.created_at,
        coalesce((SELECT json_agg(a ORDER BY a.id) FROM attempts a WHERE a.delivery_id = d.id), '[]') AS attempts
      FROM deliveries d JOIN events e ON e.id = d.event_id
-     ORDER BY d.id DESC LIMIT 50`,
+     WHERE d.status = 'dead' OR d.id IN (SELECT id FROM deliveries ORDER BY id DESC LIMIT 50)
+     ORDER BY d.id DESC`,
   );
   return rows;
 }

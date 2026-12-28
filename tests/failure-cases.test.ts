@@ -47,7 +47,7 @@ beforeEach(async () => {
 test('normal payment: the order is paid by the webhook, once', async () => {
   const id = await createOrder('succeed');
   await waitForStatus(id, 'paid');
-  assert.equal(await timesPaid(id), 1);
+  await assertPaidOnce(id);
 });
 
 test('shop is down: the provider retries, and the order is paid once when the shop is back', async () => {
@@ -63,7 +63,7 @@ test('shop is down: the provider retries, and the order is paid once when the sh
   await waitForStatus(id, 'paid');
   await waitFor('delivered', async () => (await deliveryOf(id)).status === 'delivered');
   assert.equal((await deliveryOf(id)).attempts.at(-1).status_code, 200);
-  assert.equal(await timesPaid(id), 1);
+  await assertPaidOnce(id);
 });
 
 test('shop is slow: the provider times out and sends again, but the order is paid once', async () => {
@@ -76,7 +76,7 @@ test('shop is slow: the provider times out and sends again, but the order is pai
   await setMode('normal');
   await waitFor('delivered', async () => (await deliveryOf(id)).status === 'delivered');
   assert.ok((await orderOf(id)).webhooks_received >= 2, 'the same event arrived more than once');
-  assert.equal(await timesPaid(id), 1);
+  await assertPaidOnce(id);
 });
 
 test('duplicate event: 20 copies at the same moment, the order is paid once', async () => {
@@ -86,9 +86,8 @@ test('duplicate event: 20 copies at the same moment, the order is paid once', as
   const codes = await Promise.all(Array.from({ length: 20 }, () => post('evt_race', body)));
   assert.deepEqual(new Set(codes), new Set([200]), 'duplicates also get 200');
   await waitForStatus(id, 'paid');
-  await pause(400); // time for a second booking, if there was a bug
   assert.equal((await orderOf(id)).webhooks_received, 20);
-  assert.equal(await timesPaid(id), 1);
+  await assertPaidOnce(id);
 });
 
 test('duplicate button: 3 more copies are delivered and ignored', async () => {
@@ -96,8 +95,7 @@ test('duplicate button: 3 more copies are delivered and ignored', async () => {
   await waitForStatus(id, 'paid');
   assert.equal((await call(`${providerApi}/demo/duplicate`, {})).status, 202);
   await waitFor('4 webhooks', async () => (await orderOf(id)).webhooks_received === 4);
-  await pause(400);
-  assert.equal(await timesPaid(id), 1);
+  await assertPaidOnce(id);
 });
 
 test('tampered event: rejected with 401, and the order stays unpaid', async () => {
@@ -140,7 +138,7 @@ test('dead letter: after the last attempt it stops, and the replay button delive
   assert.equal((await orderOf(id)).status, 'pending', 'nothing happens until a person clicks replay');
   assert.equal((await call(`${providerApi}/deliveries/${dead.id}/replay`, {})).status, 202);
   await waitForStatus(id, 'paid');
-  assert.equal(await timesPaid(id), 1);
+  await assertPaidOnce(id);
 });
 
 test('wrong order: a refund that arrives before its payment waits for it', async () => {
@@ -151,7 +149,7 @@ test('wrong order: a refund that arrives before its payment waits for it', async
   assert.equal((await orderOf(id)).status, 'pending');
   await post('evt_payment', eventBody('payment.succeeded', id, 100));
   await waitForStatus(id, 'refunded');
-  assert.equal(await timesPaid(id), 1);
+  await assertPaidOnce(id);
 });
 
 test('wrong amount: a signed event for another amount does not pay the order', async () => {
@@ -169,7 +167,7 @@ test('provider crash: a delivery that was left in "sending" is taken again', asy
   await provider.db.query(
     `UPDATE deliveries SET status = 'sending', locked_until = now() - interval '1 second' WHERE id = $1`, [delivery.id]);
   await waitFor('second delivery', async () => (await deliveryOf(id)).attempts.length === 2);
-  assert.equal(await timesPaid(id), 1);
+  await assertPaidOnce(id);
 });
 
 // --- helpers ---
@@ -230,6 +228,13 @@ async function deliveryOf(orderId: string): Promise<any> {
 }
 
 const timesPaid = async (id: string): Promise<number> => (await orderOf(id)).times_paid;
+
+// The background worker needs a moment. Without the pause, we could miss a second booking.
+async function assertPaidOnce(id: string): Promise<void> {
+  await pause(400);
+  assert.equal(await timesPaid(id), 1);
+}
+
 const waitForStatus = (id: string, status: string) =>
   waitFor(`${id} to be ${status}`, async () => (await orderOf(id)).status === status);
 
