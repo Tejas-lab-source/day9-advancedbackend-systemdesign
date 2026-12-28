@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18.7-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust # throwaway database, only for this run
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.15.1
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test:unit
+      - run: npm run test:failure
+      - run: npm run build -w dashboard
+
+  # The same containers as on a laptop, with the real failure demo
+  docker-demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up --build --detach
+      - run: docker compose run --rm demo
+      - run: curl --fail --silent --show-error --retry 10 --retry-all-errors http://localhost:3009/api/shop/health
+      - if: always()
+        run: docker compose logs provider shop
