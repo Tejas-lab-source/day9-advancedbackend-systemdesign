@@ -25,7 +25,7 @@ function Row({ delivery, now, maxAttempts }: { delivery: Delivery; now: string; 
   return (
     <article className="delivery">
       <div className="line">
-        <strong>{delivery.type}</strong>
+        <strong>{delivery.type}{delivery.kind === 'tampered' && ' → payment.succeeded'}</strong>
         <span className="mono dim">{delivery.order_id}</span>
         {delivery.kind === 'duplicate' && <span className="badge info">⧉ duplicate</span>}
         {delivery.kind === 'tampered' && <span className="badge warn">⚠ tampered (simulated attack)</span>}

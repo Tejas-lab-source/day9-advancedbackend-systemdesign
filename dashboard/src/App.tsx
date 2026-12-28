@@ -56,7 +56,7 @@ export function App() {
         <h1>Webhooks: Payment Processor</h1>
         <span className="badge warn">SIMULATED: no real money</span>
         {offline && <span className="badge bad">✖ connection to the services lost</span>}
-        <button className="quiet" onClick={toggleTheme}>◐ Light / dark</button>
+        <button className="quiet" onClick={toggleTheme}>Light / dark</button>
         <button className="quiet" onClick={() => run(clearAll)}>Clear demo data</button>
       </header>
 

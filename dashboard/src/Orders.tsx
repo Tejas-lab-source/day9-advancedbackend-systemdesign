@@ -28,7 +28,7 @@ export function Orders({ orders, run }: { orders: Order[]; run: Run }) {
             )}
           </div>
           <p>
-            ₹{(order.amount_cents / 100).toFixed(2)} · webhooks received <b>{order.webhooks_received}</b> · marked
+            ₹{(order.amount_cents / 100).toFixed(2)} · valid webhooks <b>{order.webhooks_received}</b> · marked
             paid <b>{order.times_paid}×</b>
           </p>
           {order.problem && <p className="problem">{order.problem}</p>}
