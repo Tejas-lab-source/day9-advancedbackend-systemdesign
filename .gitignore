@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.env
+*.log
+.DS_Store
+# secrets live in a Docker volume, but never commit a local copy either
+secrets/

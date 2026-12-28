@@ -1,0 +1,17 @@
+{
+  // Type checking only. Node 26 runs .ts files directly by removing the types,
+  // so there is no build step for the backend.
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "nodenext",
+    "strict": true,
+    "noEmit": true,
+    "noUnusedLocals": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  "include": ["services", "scripts", "tests"]
+}

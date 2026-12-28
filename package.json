@@ -1,0 +1,22 @@
+{
+  "name": "day09-webhooks-payment-processor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Day 09 of 21 Days of Advanced Backend & System Design: webhooks",
+  "type": "module",
+  "engines": { "node": ">=26" },
+  "workspaces": ["services/provider", "services/shop", "dashboard"],
+  "scripts": {
+    "typecheck": "tsc --noEmit && npm run typecheck -w dashboard",
+    "test": "npm run test:unit && npm run test:failure",
+    "test:unit": "node --test services/provider/test/*.test.ts services/shop/test/*.test.ts",
+    "test:failure": "node --test tests/failure-cases.test.ts",
+    "demo": "node scripts/failure-demo.ts"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/node": "26.6.12",
+    "@types/pg": "8.23.1",
+    "typescript": "7.1.2"
+  }
+}
